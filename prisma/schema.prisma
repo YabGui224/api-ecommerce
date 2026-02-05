@@ -1,0 +1,213 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Database schemas
+enum Role {
+  USER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+
+// User model
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  firstName String?
+  lastName  String?
+  role Role    @default(USER)
+  refreshToken String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
+  @@map("users")
+
+  // Relations
+  carts    Cart[] // Un utilisateur peut avoir plusieurs paniers
+  orders Order[] // Un utilisateur peut avoir plusieurs commandes
+  payements Payment[] // Un utilisateur peut avoir plusieurs payements
+}
+
+model Product {
+  id        String   @id @default(uuid())
+  name String
+  description String?
+  price Decimal @db.Decimal(10, 2)
+  sku String @unique
+  stock Int @default(0)
+  imageUrl String?
+  isActive Boolean @default(true)
+
+  // Relations
+  orderItems OrderItem[]
+  cartItems CartItem[]
+
+  categoryId String
+  category Category @relation(fields: [categoryId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sku])
+  @@index([categoryId])
+  @@index([isActive])
+  @@map("products")
+
+}
+
+model Category {
+  id        String   @id @default(uuid())
+  name String
+  description String?
+  slug String @unique
+  imageUrl String
+  isActive Boolean @default(true)
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@index([isActive])
+  @@map("categories")
+}
+
+model CartItem {
+  id        String   @id @default(uuid())
+  quantity Int @default(1)
+
+  productId String
+  product Product @relation(fields: [productId], references: [id])
+
+  cartId String
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, productId])
+  @@index([cartId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+model OrderItem {
+  id        String   @id @default(uuid())
+  quantity Int @default(1)
+  price Decimal @db.Decimal(10, 2)
+  productId String
+  product Product @relation(fields: [productId], references: [id])
+
+  orderId String
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Payment {
+  id        String   @id @default(uuid())
+  amount Decimal @db.Decimal(10, 2)
+  status PaymentStatus @default(PENDING)
+  currency String @default("usd")
+  paymentMethod String?
+  transactionId String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  orderId String @unique
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([transactionId])
+
+  @@map("payments")
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+// Cart model
+model Cart {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+  checkedOut Boolean @default(false)
+
+  cartItems CartItem[]
+
+  @@index([userId])
+  @@map("carts") 
+
+}
+
+model Order {
+  id        String   @id @default(uuid())
+  orderNumber String @unique @default(cuid())
+  status OrderStatus
+  totalAmount Decimal @db.Decimal(10, 2)
+  shippingAddress String?
+  
+  // Plusieurs articles peuvent etre associes a une commande
+  orderItems OrderItem[] 
+
+  payment Payment?
+
+  // Cette relation determine l'utilisateur qui a passe la commande
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Identifie le panier(cart) associe a cette commande
+  cartId String?
+  cart Cart? @relation(fields: [cartId], references: [id])
+
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+
+  @@index([userId])
+  @@index([orderNumber])
+  @@index([status])
+  @@map("orders")
+}
+
